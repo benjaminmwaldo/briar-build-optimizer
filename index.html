@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Briar Build Optimizer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:#08080e; --surf:#12121e; --bord:#252538;
+      --red:#c73c3c; --blue:#4a9eff; --gold:#d4950f;
+      --text:#dde0f0; --muted:#585878; --r:10px;
+    }
+    body { background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; min-height:100vh; overflow-x:hidden; }
+
+    /* ── Header */
+    header { text-align:center; padding:20px 0 12px; }
+    header h1 { font-size:1.5rem; letter-spacing:.1em; text-transform:uppercase; color:var(--red); font-weight:800; }
+    header p  { color:var(--muted); font-size:.8rem; margin-top:4px; }
+
+    /* ── Tabs */
+    .tabs { display:flex; justify-content:center; gap:0; border-bottom:1px solid var(--bord); }
+    .tab-btn {
+      padding:11px 32px; background:none; border:none; border-bottom:2px solid transparent;
+      color:var(--muted); font-size:.82rem; font-weight:700; cursor:pointer;
+      letter-spacing:.08em; text-transform:uppercase; transition:color .15s, border-color .15s;
+    }
+    .tab-btn.active   { color:var(--red); border-bottom-color:var(--red); }
+    .tab-btn:not(.active):hover { color:var(--text); }
+
+    /* ── Tab content */
+    .tab-content { display:none; }
+    #tab-optimizer.active {
+      display:flex; flex-direction:column; align-items:center;
+      padding:24px 16px 64px;
+    }
+    #tab-tree.active { display:block; padding:12px 0 0; }
+
+    /* ── Interactive: card & question */
+    .card { background:var(--surf); border:1px solid var(--bord); border-radius:var(--r); padding:26px 28px; width:100%; max-width:520px; }
+    .step-lbl { font-size:.62rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-bottom:12px; }
+    .q-text   { font-size:1.28rem; font-weight:700; line-height:1.35; margin-bottom:22px; }
+    .btns     { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
+    .cbtn {
+      padding:11px 16px; border:2px solid transparent; border-radius:8px;
+      font-size:.88rem; font-weight:700; cursor:pointer; text-align:left;
+      transition:background .12s, transform .07s; line-height:1.2;
+    }
+    .cbtn:active { transform:scale(.98); }
+    .cbtn-yes { background:rgba(199,60,60,.13);  border-color:var(--red);  color:#e99; }
+    .cbtn-yes:hover  { background:rgba(199,60,60,.24); }
+    .cbtn-no  { background:rgba(74,158,255,.11); border-color:var(--blue); color:#8bc; }
+    .cbtn-no:hover   { background:rgba(74,158,255,.22); }
+    .cbtn-alt { background:rgba(212,149,15,.1);  border-color:var(--gold); color:#ca9; }
+    .cbtn-alt:hover  { background:rgba(212,149,15,.2); }
+    .cbtn-sub { display:block; font-size:.72rem; font-weight:400; margin-top:2px; opacity:.75; }
+    .back-btn { background:none; border:none; color:var(--muted); font-size:.8rem; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+    .back-btn:hover { color:var(--text); }
+    .fun-note { margin-top:16px; padding-top:14px; border-top:1px solid var(--bord); font-size:.7rem; color:var(--muted); }
+    .fun-note button { background:none; border:none; color:#9955dd; cursor:pointer; font-size:.7rem; text-decoration:underline; margin-left:4px; }
+    .fun-note button:hover { color:#bb77ff; }
+
+    /* ── Path breadcrumb */
+    .path      { margin-top:16px; padding-top:14px; border-top:1px solid var(--bord); }
+    .path-lbl  { font-size:.58rem; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:7px; }
+    .path-items { display:flex; flex-wrap:wrap; gap:5px; }
+    .pi { font-size:.68rem; background:rgba(255,255,255,.04); border:1px solid var(--bord); border-radius:4px; padding:2px 7px; color:#6868a0; }
+    .pi strong { color:var(--text); margin-left:3px; }
+
+    /* ── Result */
+    .res-badge { display:inline-block; padding:3px 10px; border-radius:4px; font-size:.65rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; margin-bottom:10px; }
+    .res-name  { font-size:1.5rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; margin-bottom:18px; line-height:1.15; }
+    .res-items { display:flex; gap:14px; margin-bottom:16px; flex-wrap:wrap; }
+    .res-item  { text-align:center; }
+    .res-iimg  { width:62px; height:62px; border-radius:8px; background:#1a1a2e; border:2px solid var(--bord); display:block; object-fit:cover; }
+    .res-iname { font-size:.58rem; color:var(--muted); margin-top:4px; max-width:62px; line-height:1.2; }
+    .res-runes { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+    .res-rune  { display:flex; align-items:center; gap:7px; background:rgba(255,255,255,.04); border:1px solid var(--bord); border-radius:6px; padding:5px 10px; }
+    .res-rimg  { width:24px; height:24px; border-radius:50%; background:#1a1a2e; }
+    .res-rname { font-size:.78rem; font-weight:600; }
+    .res-note  { font-size:.84rem; color:#9090b8; line-height:1.5; background:rgba(255,255,255,.03); border-left:3px solid var(--bord); padding:10px 13px; border-radius:0 var(--r) var(--r) 0; margin-bottom:18px; }
+    .res-actions { display:flex; gap:9px; }
+    .btn-back    { padding:12px 18px; background:transparent; border:1px solid var(--bord); color:var(--muted); border-radius:var(--r); font-size:.88rem; cursor:pointer; transition:border-color .15s, color .15s; }
+    .btn-back:hover { border-color:var(--text); color:var(--text); }
+    .btn-restart { flex:1; padding:12px; background:var(--red); color:#fff; border:none; border-radius:var(--r); font-size:.9rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; cursor:pointer; transition:background .15s; }
+    .btn-restart:hover { background:#d94040; }
+
+    /* result badge variants */
+    .rbb-best    { background:#d4950f; color:#000; }
+    .rbb-good    { background:#0e1e38; color:#5090e0; border:1px solid #2e68b8; }
+    .rbb-niche   { background:#1a1a2c; color:#7070a0; border:1px solid #404060; }
+    .rbb-adapt   { background:#1a1a2c; color:#8080a8; border:1px dashed #505068; }
+    .rbb-fun     { background:#1e0844; color:#9955dd; border:1px solid #7733bb; }
+    .rbb-exp     { background:#061810; color:#33aa66; border:1px dashed #1a8844; }
+    .rbb-atank   { background:#18280c; color:#6abf40; border:1px solid #4a8020; }
+    .rbb-fighter { background:#1c1808; color:#c8a040; border:1px solid #8a6020; }
+
+    /* ── Tree tab */
+    .legend { display:flex; justify-content:center; gap:14px; padding:8px 0 12px; font-size:.65rem; flex-wrap:wrap; color:#8080a0; }
+    .legend-item { display:flex; align-items:center; gap:4px; }
+    .leg-line  { width:18px; height:2px; border-radius:1px; }
+    .leg-badge { padding:1px 6px; border-radius:3px; font-size:.6rem; font-weight:700; }
+    .tree-wrap { overflow-x:auto; }
+    #tc { position:relative; margin:0 auto; }
+    #lines { position:absolute; inset:0; pointer-events:none; z-index:0; overflow:visible; }
+    .qn {
+      position:absolute; z-index:2; background:#14142a; border:1.5px solid #36366a;
+      border-radius:7px; padding:0 8px; font-size:.67rem; font-weight:600;
+      text-align:center; line-height:1.3; color:#cccce8; user-select:none;
+      display:flex; align-items:center; justify-content:center; height:48px;
+    }
+    .qn.root { border-color:#c73c3c; background:#1e0b0b; color:#f0d0d0; font-size:.73rem; }
+    .bc {
+      position:absolute; z-index:2; background:#0f0f1e; border:2px solid #252540;
+      border-radius:8px; padding:6px 5px 5px; text-align:center;
+    }
+    .t-best  { border-color:#d4950f; }
+    .t-good  { border-color:#2e68b8; }
+    .t-niche { border-color:#404060; }
+    .t-adapt { border-color:#505068; border-style:dashed; }
+    .t-fun   { border-color:#7733bb; }
+    .t-exp   { border-color:#1a8844; border-style:dashed; }
+    .bb { display:inline-block; padding:1px 5px; border-radius:3px; font-size:.54rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; margin-bottom:4px; }
+    .bb-best    { background:#d4950f; color:#000; }
+    .bb-good    { background:#0e1e3a; color:#5090e0; border:1px solid #2e68b8; }
+    .bb-niche   { background:#141428; color:#606090; border:1px solid #404060; }
+    .bb-adapt   { background:#141428; color:#7070a0; border:1px dashed #505068; }
+    .bb-fun     { background:#1e0844; color:#9955dd; border:1px solid #7733bb; }
+    .bb-exp     { background:#061810; color:#33aa66; border:1px dashed #1a8844; }
+    .bb-atank   { background:#1a2a0e; color:#6abf40; border:1px solid #4a8020; }
+    .bb-fighter { background:#1e1a08; color:#c8a040; border:1px solid #8a6020; }
+    .bname  { font-size:.66rem; font-weight:700; color:#e0e0f0; margin-bottom:5px; line-height:1.2; }
+    .bitems { display:flex; justify-content:center; gap:3px; margin-bottom:5px; }
+    .iimg   { width:34px; height:34px; border-radius:4px; background:#1e1e34; border:1px solid #2e2e4e; object-fit:cover; }
+    .brunes { display:flex; justify-content:center; gap:4px; flex-wrap:wrap; margin-bottom:3px; }
+    .rpill  { display:flex; align-items:center; gap:2px; font-size:.55rem; color:#7070a0; }
+    .rimg   { width:16px; height:16px; border-radius:50%; background:#1e1e34; }
+    .bnote  { font-size:.52rem; color:#505070; line-height:1.3; font-style:italic; }
+    .extras-hdr { text-align:center; padding:20px 0 8px; font-size:.65rem; color:#4a4a6a; letter-spacing:.1em; text-transform:uppercase; }
+    .extras-row { display:flex; justify-content:center; gap:14px; padding-bottom:40px; flex-wrap:wrap; }
+    .extras-row .bc { position:relative; width:140px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Briar Build Optimizer</h1>
+  <p>Answer questions or explore the full decision tree</p>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn active" data-tab="optimizer">Build Optimizer</button>
+  <button class="tab-btn"        data-tab="tree">Decision Tree</button>
+</nav>
+
+<!-- ── Optimizer Tab ── -->
+<div id="tab-optimizer" class="tab-content active">
+  <div id="app"></div>
+</div>
+
+<!-- ── Tree Tab ── -->
+<div id="tab-tree" class="tab-content">
+  <div class="legend">
+    <span class="legend-item"><span class="leg-line" style="background:#c73c3c"></span>YES</span>
+    <span class="legend-item"><span class="leg-line" style="background:#4a9eff"></span>NO</span>
+    <span class="legend-item"><span class="leg-line" style="background:#d4950f"></span>Alt</span>
+    <span class="legend-item"><span class="leg-badge bb-best">★ Best</span></span>
+    <span class="legend-item"><span class="leg-badge bb-good">Good</span></span>
+    <span class="legend-item"><span class="leg-badge bb-atank">Anti-Tank</span></span>
+    <span class="legend-item"><span class="leg-badge bb-fighter">Fighter</span></span>
+    <span class="legend-item"><span class="leg-badge bb-niche">Niche</span></span>
+    <span class="legend-item"><span class="leg-badge bb-fun">For Fun</span></span>
+    <span class="legend-item"><span class="leg-badge bb-exp">Exp</span></span>
+  </div>
+  <div class="tree-wrap">
+    <div id="tc"><svg id="lines"></svg></div>
+  </div>
+  <div class="extras-hdr">Always Available — No Decision Required</div>
+  <div class="extras-row" id="er"></div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════════
+// SHARED DATA
+// ════════════════════════════════════════════════════════════════
+
+const RUNE_URLS = {
+  PTA:         'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PressTheAttack/PressTheAttack.png',
+  Conq:        'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/Conqueror/Conqueror.png',
+  LT:          'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LethalTempo/LethalTempoTemp.png',
+  HoB:         'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/HailOfBlades/HailOfBlades.png',
+  Electrocute: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/Electrocute/Electrocute.png',
+};
+
+const BUILDS = {
+  tit_bc:     { name:'Titanic + BC',           badge:'★ Best',        bb:'bb-best',    bc:'t-best',
+                items:['Titanic Hydra','Black Cleaver'],
+                runes:[['PTA','Primary'],['Conq','Extended fights']],
+                note:'Best in most situations — safe, tanky, and damage.' },
+  kraken_tit: { name:'Kraken + Titanic',        badge:'Good',          bb:'bb-good',    bc:'t-good',
+                items:['Kraken Slayer','Titanic Hydra'],
+                runes:[['LT','Primary'],['PTA','Alt']],
+                note:'Snowball feel. Great dueling vs squishies.' },
+  tit_hs:     { name:'Tit + Heartsteel',        badge:'Niche',         bb:'bb-niche',   bc:'t-niche',
+                items:['Titanic Hydra','Heartsteel'],
+                runes:[['PTA','Primary'],['Conq','Alt']],
+                note:'Ultra tank. Very long game only. Avoid vs Vayne/Kog.' },
+  botrk_bc:   { name:'BOTRK + BC',              badge:'Anti-Tank',     bb:'bb-atank',   bc:'t-good',
+                items:['Blade of The Ruined King','Black Cleaver'],
+                runes:[['LT','Primary'],['PTA','Alt']],
+                note:'Max tank shred. Team has no other tank killers.' },
+  botrk_tit:  { name:'BOTRK + Titanic',         badge:'Fighter',       bb:'bb-fighter', bc:'t-adapt',
+                items:['Blade of The Ruined King','Titanic Hydra'],
+                runes:[['PTA','Primary'],['LT','Alt']],
+                note:'Tanks with health but low resistances. Middle-ground.' },
+  kraken_bc:  { name:'Kraken + BC',             badge:'Balanced',      bb:'bb-good',    bc:'t-good',
+                items:['Kraken Slayer','Black Cleaver'],
+                runes:[['LT','Primary'],['PTA','Alt']],
+                note:'BC shred boosts Kraken. More CDR and cleave.' },
+  voltaic:    { name:'Voltaic + Collector',     badge:'Std Lethality', bb:'bb-good',    bc:'t-good',
+                items:['Voltaic Cyclosword','The Collector'],
+                runes:[['HoB','Primary'],['PTA','Alt']],
+                note:'Standard assassin. Enemies spread out.' },
+  profane:    { name:'Profane + Collector',     badge:'Lethality',     bb:'bb-good',    bc:'t-good',
+                items:['Profane Hydra','The Collector'],
+                runes:[['HoB','Primary'],['PTA','Alt']],
+                note:'AOE lethality. Enemies cluster in fights.' },
+  hubris:     { name:'Hubris + Collector',      badge:'Scaling Leth',  bb:'bb-good',    bc:'t-good',
+                items:['Hubris','The Collector'],
+                runes:[['HoB','Primary'],['PTA','Alt']],
+                note:'Need late scaling. Hypercarry potential.' },
+  coll_ie:    { name:'Collector + IE',          badge:'Hypercarry',    bb:'bb-good',    bc:'t-good',
+                items:['The Collector','Infinity Edge'],
+                runes:[['HoB','Primary']],
+                note:'Maximum damage. Requires very low enemy CC.' },
+  coll_tit:   { name:'Collector + Titanic',     badge:'Safer Crit',    bb:'bb-good',    bc:'t-good',
+                items:['The Collector','Titanic Hydra'],
+                runes:[['HoB','Primary'],['PTA','Alt']],
+                note:'Crit with survivability. Some enemy peel present.' },
+  lichbane:   { name:'Lichbane + Rocketbelt',   badge:'For Fun',       bb:'bb-fun',     bc:'t-fun',
+                items:['Lich Bane','Hextech Rocketbelt'],
+                runes:[['Electrocute','Primary']],
+                note:'All AD team or just vibes. Cannot kill tanks.' },
+  navori:     { name:'Titanic + Navori',         badge:'Experiment',    bb:'bb-exp',     bc:'t-exp',
+                items:['Titanic Hydra','Navori Flickerblade'],
+                runes:[['LT','Primary']],
+                note:'Experimental. Long fights + melee heavy. Untested.' },
+};
+
+const TREE = {
+  q:'All AD or All AP?', branches:[
+    { label:'YES', child:{ q:'Snowball early comp?', branches:[
+      { label:'YES', child:{ q:'Easy gank setup?', branches:[
+        { label:'YES', child:{ build:'kraken_tit' } },
+        { label:'NO',  child:{ build:'tit_bc'     } }
+      ]}},
+      { label:'NO', child:{ q:'Very long game?', branches:[
+        { label:'YES', child:{ build:'tit_hs' } },
+        { label:'NO',  child:{ build:'tit_bc' } }
+      ]}}
+    ]}},
+    { label:'NO', child:{ q:'2+ tanks / juggernauts?', branches:[
+      { label:'YES', child:{ q:'Allies have tank killers?', branches:[
+        { label:'YES', child:{ build:'tit_bc' } },
+        { label:'NO',  child:{ q:'Health stackers\n(low resistances)?', branches:[
+          { label:'YES', child:{ build:'botrk_tit' } },
+          { label:'NO',  child:{ build:'botrk_bc'  } }
+        ]}}
+      ]}},
+      { label:'NO', child:{ q:'CC feels punishing?', branches:[
+        { label:'YES', child:{ build:'tit_bc' } },
+        { label:'NO',  child:{ q:'Need extra tankiness?', branches:[
+          { label:'YES', child:{ build:'tit_bc' } },
+          { label:'NO',  child:{ q:'Heavy peel or disengage?', branches:[
+            { label:'YES', child:{ build:'tit_bc' } },
+            { label:'NO',  child:{ q:'Squishy targets or\nhypercarry to kill?', branches:[
+              { label:'YES', child:{ q:'Damage style?', branches:[
+                { label:'Spread',     child:{ build:'voltaic'  } },
+                { label:'Cluster',    child:{ build:'profane'  } },
+                { label:'Scaling',    child:{ build:'hubris'   } },
+                { label:'Hypercarry', child:{ build:'coll_ie'  } },
+                { label:'Safe',       child:{ build:'coll_tit' } }
+              ]}},
+              { label:'NO', child:{ q:'Balanced or tanky?', branches:[
+                { label:'Balanced', child:{ build:'kraken_bc'  } },
+                { label:'Tanky',    child:{ build:'kraken_tit' } }
+              ]}}
+            ]}}
+          ]}}
+        ]}}
+      ]}}
+    ]}}
+  ]
+};
+
+// ════════════════════════════════════════════════════════════════
+// SHARED IMAGE LOADING
+// ════════════════════════════════════════════════════════════════
+
+let ddV     = null;
+let itemMap = {};
+
+function applyImages() {
+  document.querySelectorAll('[data-rune]').forEach(el => {
+    const u = RUNE_URLS[el.dataset.rune]; if (u) el.src = u;
+  });
+  if (ddV && Object.keys(itemMap).length) {
+    document.querySelectorAll('[data-item]').forEach(el => {
+      const id = itemMap[el.dataset.item];
+      if (id) el.src = `https://ddragon.leagueoflegends.com/cdn/${ddV}/img/item/${id}.png`;
+    });
+  }
+}
+
+async function loadItems() {
+  try {
+    const [v]    = await fetch('https://ddragon.leagueoflegends.com/api/versions.json').then(r => r.json());
+    ddV          = v;
+    const {data} = await fetch(`https://ddragon.leagueoflegends.com/cdn/${v}/data/en_US/item.json`).then(r => r.json());
+    for (const [id, item] of Object.entries(data)) itemMap[item.name] = id;
+    applyImages();
+  } catch(e) { console.warn('Items unavailable:', e); }
+}
+
+// ════════════════════════════════════════════════════════════════
+// TAB SWITCHING
+// ════════════════════════════════════════════════════════════════
+
+let treeInitialized = false;
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id === 'tab-' + tab));
+    if (tab === 'tree' && !treeInitialized) { initTree(); treeInitialized = true; }
+    else applyImages();
+  });
+});
+
+// ════════════════════════════════════════════════════════════════
+// OPTIMIZER (interactive questionnaire)
+// ════════════════════════════════════════════════════════════════
+
+const BB_MAP = {
+  'bb-best':'rbb-best','bb-good':'rbb-good','bb-niche':'rbb-niche',
+  'bb-adapt':'rbb-adapt','bb-fun':'rbb-fun','bb-exp':'rbb-exp',
+  'bb-atank':'rbb-atank','bb-fighter':'rbb-fighter'
+};
+
+const HINTS = {
+  'Spread':     'Enemies play spread out — hunting solo targets',
+  'Cluster':    'Enemy team groups up — AOE is efficient',
+  'Scaling':    'Game will go late — invest in carry potential',
+  'Hypercarry': 'Almost no CC — pure burst damage',
+  'Safe':       'Some enemy peel — keep Titanic survivability',
+  'Balanced':   'Want damage but still need cleave / tankiness',
+  'Tanky':      'Playing frontline even against squishies',
+};
+
+let stack  = [TREE];
+let labels = [];
+
+const cur     = () => stack[stack.length - 1];
+const choose  = b => { labels.push({ q: cur().q, lbl: b.label }); stack.push(b.child); interactiveDraw(); };
+const goBack  = () => { if (stack.length > 1) { stack.pop(); labels.pop(); interactiveDraw(); } };
+const restart = () => { stack = [TREE]; labels = []; interactiveDraw(); };
+const goFun   = () => { labels.push({ q:'(override)', lbl:'For Fun' }); stack.push({ build:'lichbane' }); interactiveDraw(); };
+
+function pathHTML() {
+  if (!labels.length) return '';
+  return `<div class="path">
+    <div class="path-lbl">Your path</div>
+    <div class="path-items">
+      ${labels.map(c => `<span class="pi">${c.q}: <strong>${c.lbl}</strong></span>`).join('')}
+    </div>
+  </div>`;
+}
+
+function drawQuestion(node) {
+  const app = document.getElementById('app');
+  const cls = lbl => lbl === 'YES' ? 'cbtn cbtn-yes' : lbl === 'NO' ? 'cbtn cbtn-no' : 'cbtn cbtn-alt';
+  app.innerHTML = `<div class="card">
+    <div class="step-lbl">Question ${labels.length + 1}</div>
+    <div class="q-text">${node.q}</div>
+    <div class="btns">
+      ${node.branches.map((b, i) => `
+        <button class="${cls(b.label)}" data-i="${i}">${b.label}
+          ${HINTS[b.label] ? `<span class="cbtn-sub">${HINTS[b.label]}</span>` : ''}
+        </button>`).join('')}
+    </div>
+    ${stack.length > 1 ? '<button class="back-btn">← Back</button>' : ''}
+    <div class="fun-note">Always available: <button id="fun-btn">Lichbane + Rocketbelt (for fun)</button></div>
+    ${pathHTML()}
+  </div>`;
+  app.querySelectorAll('[data-i]').forEach(btn =>
+    btn.addEventListener('click', () => choose(node.branches[+btn.dataset.i])));
+  const bb = app.querySelector('.back-btn');
+  if (bb) bb.addEventListener('click', goBack);
+  document.getElementById('fun-btn').addEventListener('click', goFun);
+  applyImages();
+}
+
+function drawResult(buildKey) {
+  const b   = BUILDS[buildKey];
+  const app = document.getElementById('app');
+  app.innerHTML = `<div class="card">
+    <span class="res-badge ${BB_MAP[b.bb] || 'rbb-good'}">${b.badge}</span>
+    <div class="res-name">${b.name}</div>
+    <div class="res-items">
+      ${b.items.map(i => `
+        <div class="res-item">
+          <img class="res-iimg" data-item="${i}" title="${i}">
+          <div class="res-iname">${i}</div>
+        </div>`).join('')}
+    </div>
+    <div class="res-runes">
+      ${b.runes.map(r => `
+        <div class="res-rune">
+          <img class="res-rimg" data-rune="${r[0]}">
+          <div>
+            <div class="res-rname">${r[0]}</div>
+            ${r[1] ? `<div style="font-size:.66rem;color:var(--muted)">${r[1]}</div>` : ''}
+          </div>
+        </div>`).join('')}
+    </div>
+    <div class="res-note">${b.note}</div>
+    ${pathHTML()}
+    <div class="res-actions">
+      <button class="btn-back">← Back</button>
+      <button class="btn-restart">Start Over</button>
+    </div>
+  </div>`;
+  app.querySelector('.btn-back').addEventListener('click', goBack);
+  app.querySelector('.btn-restart').addEventListener('click', restart);
+  applyImages();
+}
+
+function interactiveDraw() {
+  const node = cur();
+  if (node.build) drawResult(node.build);
+  else drawQuestion(node);
+}
+
+// ════════════════════════════════════════════════════════════════
+// DECISION TREE (visual)
+// ════════════════════════════════════════════════════════════════
+
+const LW = 128, LH = 110, QW = 116, QH = 48, BW = 124, TP = 50;
+const LINE_COLORS = ['#c73c3c','#4a9eff','#d4950f','#22b899','#aa44cc','#ee8833'];
+
+function lc(n) { return n.build ? 1 : n.branches.reduce((s, b) => s + lc(b.child), 0); }
+
+function lay(n, d, x0) {
+  n._lc = lc(n);
+  n._x  = x0 + (n._lc * LW) / 2;
+  n._y  = TP + d * LH;
+  if (n.branches) {
+    let cx = x0;
+    for (const b of n.branches) { lay(b.child, d + 1, cx); cx += lc(b.child) * LW; }
+  }
+}
+
+function treeCardHTML(key) {
+  const b = BUILDS[key];
+  return `<span class="bb ${b.bb}">${b.badge}</span>
+    <div class="bname">${b.name}</div>
+    <div class="bitems">${b.items.map(i => `<img class="iimg" data-item="${i}" title="${i}">`).join('')}</div>
+    <div class="brunes">${b.runes.map(r => `<span class="rpill"><img class="rimg" data-rune="${r[0]}">${r[0]}</span>`).join('')}</div>
+    <div class="bnote">${b.note}</div>`;
+}
+
+function svgLine(svg, x1, y1, x2, y2, color) {
+  const mY = Math.round((y1 + y2) / 2);
+  const p  = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', Math.abs(x1 - x2) < 1
+    ? `M${x1},${y1} L${x2},${y2}`
+    : `M${x1},${y1} L${x1},${mY} L${x2},${mY} L${x2},${y2}`);
+  p.setAttribute('stroke', color); p.setAttribute('stroke-width', '1.6');
+  p.setAttribute('fill', 'none');  p.setAttribute('opacity', '0.65');
+  svg.appendChild(p);
+  return mY;
+}
+
+function svgLabel(svg, x, y, text, color) {
+  const fw = text.length * 5.0 + 8;
+  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  bg.setAttribute('x', x - fw/2); bg.setAttribute('y', y - 6);
+  bg.setAttribute('width', fw);   bg.setAttribute('height', 12);
+  bg.setAttribute('fill', '#08080e'); bg.setAttribute('rx', '2');
+  svg.appendChild(bg);
+  const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  t.setAttribute('x', x); t.setAttribute('y', y);
+  t.setAttribute('text-anchor', 'middle'); t.setAttribute('dominant-baseline', 'middle');
+  t.setAttribute('fill', color); t.setAttribute('font-size', '8');
+  t.setAttribute('font-family', 'Segoe UI, system-ui, sans-serif');
+  t.textContent = text;
+  svg.appendChild(t);
+}
+
+function renderTreeNode(n, tc, svg, isRoot) {
+  if (n.build) {
+    const div = document.createElement('div');
+    div.className = `bc ${BUILDS[n.build].bc}`;
+    div.style.cssText = `left:${Math.round(n._x - BW/2)}px;top:${n._y}px;width:${BW}px;`;
+    div.innerHTML = treeCardHTML(n.build);
+    tc.appendChild(div);
+    return;
+  }
+  const div = document.createElement('div');
+  div.className = 'qn' + (isRoot ? ' root' : '');
+  div.style.cssText = `left:${Math.round(n._x - QW/2)}px;top:${n._y}px;width:${QW}px;`;
+  div.innerHTML = n.q.replace('\n', '<br>');
+  tc.appendChild(div);
+  const y1 = n._y + QH;
+  n.branches.forEach((b, i) => {
+    const c     = b.child;
+    const color = b.label === 'YES' ? LINE_COLORS[0] : b.label === 'NO' ? LINE_COLORS[1] : LINE_COLORS[2 + i];
+    const mY    = svgLine(svg, n._x, y1, c._x, c._y, color);
+    svgLabel(svg, (n._x + c._x) / 2, mY, b.label, color);
+    renderTreeNode(c, tc, svg, false);
+  });
+}
+
+function renderExtras() {
+  const er = document.getElementById('er');
+  ['lichbane', 'navori'].forEach(key => {
+    const div = document.createElement('div');
+    div.className = `bc ${BUILDS[key].bc}`;
+    div.innerHTML = treeCardHTML(key);
+    er.appendChild(div);
+  });
+}
+
+function initTree() {
+  lay(TREE, 0, 0);
+  const W = lc(TREE) * LW;
+  let maxY = 0;
+  (function findMax(n) {
+    if (n.build) { maxY = Math.max(maxY, n._y + 140); return; }
+    n.branches.forEach(b => findMax(b.child));
+  })(TREE);
+  const H = maxY + 24;
+
+  const tc  = document.getElementById('tc');
+  const svg = document.getElementById('lines');
+  tc.style.width  = W + 'px';
+  tc.style.height = H + 'px';
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.style.width  = W + 'px';
+  svg.style.height = H + 'px';
+
+  renderTreeNode(TREE, tc, svg, true);
+  renderExtras();
+  applyImages();
+}
+
+// ════════════════════════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════════════════════════
+
+window.addEventListener('load', () => {
+  interactiveDraw();
+  loadItems();
+});
+</script>
+</body>
+</html>
